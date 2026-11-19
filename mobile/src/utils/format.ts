@@ -47,3 +47,9 @@ export function initials(name?: string) {
 }
 
 export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
+
+/** "19:00", "21:00" → "Nhận hôm nay 19:00 – 21:00" */
+export function pickupToday(from?: string, to?: string) {
+  if (!from && !to) return 'Nhận hôm nay';
+  return `Nhận hôm nay ${[from, to].filter(Boolean).join(' – ')}`;
+}

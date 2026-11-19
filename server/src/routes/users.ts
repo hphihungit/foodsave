@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { User, Store, Notification, PointTx } from '../models';
+import { User, Store, Notification, PointTx, Types } from '../models';
 import { ah, requireAuth, HttpError } from '../middleware/auth';
 import { publicUser } from '../utils';
 
@@ -93,17 +93,23 @@ r.get(
     res.json(stores);
   }),
 );
+/**
+ * Body `{ favorite: boolean }` sets the wanted state (idempotent, safe for concurrent taps).
+ * Without a body it toggles. Updates are atomic ($addToSet/$pull), so no duplicates.
+ */
 r.post(
   '/me/favorites/:storeId',
   ah(async (req, res) => {
-    const user = await User.findById(req.userId);
-    if (!user) throw new HttpError(404, 'Không tìm thấy tài khoản');
     const id = String(req.params.storeId);
-    const has = user.favorites.some((f) => String(f) === id);
-    if (has) (user.favorites as any).pull(id);
-    else (user.favorites as any).push(id);
-    await user.save();
-    res.json({ favorite: !has, favorites: user.favorites });
+    if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Không tìm thấy cửa hàng');
+    let want: boolean | undefined = typeof req.body?.favorite === 'boolean' ? req.body.favorite : undefined;
+    if (want === undefined) {
+      const current = await User.exists({ _id: req.userId, favorites: id });
+      want = !current;
+    }
+    const user = await User.findByIdAndUpdate(req.userId, want ? { $addToSet: { favorites: id } } : { $pull: { favorites: id } }, { new: true });
+    if (!user) throw new HttpError(404, 'Không tìm thấy tài khoản');
+    res.json({ favorite: want, favorites: user.favorites });
   }),
 );
 

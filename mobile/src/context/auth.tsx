@@ -11,7 +11,8 @@ type AuthState = {
   register: (data: { name: string; email: string; password: string; phone?: string; role: Role }) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
-  setUser: (u: User) => void;
+  /** Accepts a value or an updater (use the updater when the change depends on the latest user). */
+  setUser: React.Dispatch<React.SetStateAction<User | null>>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);

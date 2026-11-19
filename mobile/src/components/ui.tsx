@@ -357,6 +357,18 @@ export function LinkText({ children, onPress, variant = 'bodySMedium', color = c
   );
 }
 
+// ---------------------------------------------------------------- Section Header (title + "Xem tất cả")
+export function SectionHeader({ title, action = 'Xem tất cả', onAction, style }: { title: string; action?: string; onAction?: () => void; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Row between style={[{ minHeight: 30 }, style]}>
+      <Text variant="h3" style={{ flexShrink: 1 }} numberOfLines={1}>
+        {title}
+      </Text>
+      {onAction && <LinkText onPress={onAction}>{action}</LinkText>}
+    </Row>
+  );
+}
+
 export const styles = StyleSheet.create({
   padded: { paddingHorizontal: 20 },
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 12, backgroundColor: 'transparent' },
