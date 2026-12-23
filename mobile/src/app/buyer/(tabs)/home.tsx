@@ -1,13 +1,16 @@
 // B-13 Trang chủ
-import React, { useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Bell, ChevronDown, Leaf, MapPin } from 'lucide-react-native';
 import { api, errorMessage } from '@/api/client';
 import type { AppNotification, Bag, Store } from '@/api/types';
 import { useAuth } from '@/context/auth';
 import { useLocation } from '@/context/location';
+import { useFavorite } from '@/hooks/useFavorite';
+import { useFocusRefresh } from '@/hooks/useFocusRefresh';
+import { usePull } from '@/hooks/usePull';
 import { BagCard, SearchBar, StoreCard } from '@/components/cards';
 import { Chip, IconButton, Loading, Row, Screen, SectionHeader, Text } from '@/components/ui';
 import { colors, radius } from '@/theme';
@@ -23,7 +26,7 @@ function givenName(name?: string) {
 }
 
 export default function BuyerHome() {
-  const { user, setUser } = useAuth();
+  const { user } = useAuth();
   const { location } = useLocation();
   const [category, setCategory] = useState(HOME_CATEGORIES[0]);
   const cat = category === HOME_CATEGORIES[0] ? undefined : category;
@@ -49,46 +52,10 @@ export default function BuyerHome() {
     queryFn: async () => (await api.get<AppNotification[]>('/users/me/notifications')).data,
   });
 
-  /** Sets one store's flag on the latest user, so out-of-order responses can't overwrite other stores. */
-  const setFavorite = (storeId: string, on: boolean) =>
-    setUser((u) => {
-      if (!u) return u;
-      const rest = u.favorites.filter((f) => f !== storeId);
-      return { ...u, favorites: on ? [...rest, storeId] : rest };
-    });
-  // Stores with a request in flight; a second tap on the same store is ignored until it settles.
-  const pendingFav = useRef(new Set<string>());
-  const toggleFav = useMutation({
-    // Send the wanted state (not "toggle"), so the request is idempotent on the server.
-    mutationFn: async ({ storeId, favorite }: { storeId: string; favorite: boolean; was: boolean }) =>
-      (await api.post<{ favorite: boolean }>(`/users/me/favorites/${storeId}`, { favorite })).data,
-    onMutate: ({ storeId, favorite }) => setFavorite(storeId, favorite), // optimistic
-    onSuccess: ({ favorite }, { storeId }) => setFavorite(storeId, favorite),
-    onError: (e, { storeId, was }) => {
-      setFavorite(storeId, was);
-      Alert.alert('Không lưu được yêu thích', errorMessage(e));
-    },
-    onSettled: (_d, _e, { storeId }) => {
-      pendingFav.current.delete(storeId);
-    },
-  });
-  const onToggleFav = (storeId: string) => {
-    if (pendingFav.current.has(storeId)) return;
-    pendingFav.current.add(storeId);
-    const was = !!user?.favorites.includes(storeId);
-    toggleFav.mutate({ storeId, favorite: !was, was });
-  };
+  const fav = useFavorite();
+  useFocusRefresh('bags', 'stores', 'impact', 'notifications');
 
-  // Spinner only for a user pull, not for background refetches/invalidations.
-  const [pulling, setPulling] = useState(false);
-  const onPull = async () => {
-    setPulling(true);
-    try {
-      await Promise.all([bags.refetch(), stores.refetch(), impact.refetch(), notifications.refetch()]);
-    } finally {
-      setPulling(false);
-    }
-  };
+  const pull = usePull(() => Promise.all([bags.refetch(), stores.refetch(), impact.refetch(), notifications.refetch()]));
 
   const monthly = impact.data?.monthly ?? [];
   const kgMonth = monthly[monthly.length - 1]?.kg ?? 0;
@@ -100,7 +67,7 @@ export default function BuyerHome() {
       scroll
       edges={['top']}
       contentStyle={styles.body}
-      refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull}tintColor={colors.primary500} />}
+      refreshControl={<RefreshControl {...pull} tintColor={colors.primary500} />}
     >
       {/* Header: location + notifications */}
       <Row gap={12}>
@@ -153,7 +120,7 @@ export default function BuyerHome() {
       <SectionHeader title="Sắp hết giờ gần bạn" onAction={() => openCategory()} />
       {bags.isLoading ? (
         <Loading style={styles.placeholder} />
-      ) : bags.isError ? (
+      ) : bags.isError && !bags.data ? (
         <Text variant="bodyS" color={colors.error}>
           {errorMessage(bags.error)}
         </Text>
@@ -172,9 +139,9 @@ export default function BuyerHome() {
             <BagCard
               key={b._id}
               bag={b}
-              favorite={!!b.store && user?.favorites.includes(b.store._id)}
+              favorite={fav.isFavorite(b.store?._id)}
               onPress={() => router.push({ pathname: '/buyer/bag/[id]', params: { id: b._id } })}
-              onToggleFavorite={() => b.store && onToggleFav(b.store._id)}
+              onToggleFavorite={() => fav.toggle(b.store?._id)}
             />
           ))}
         </ScrollView>
@@ -184,7 +151,7 @@ export default function BuyerHome() {
       <SectionHeader title="Cửa hàng nổi bật" onAction={() => router.push('/buyer/map')} />
       {stores.isLoading ? (
         <Loading style={styles.placeholder} />
-      ) : stores.isError ? (
+      ) : stores.isError && !stores.data ? (
         <Text variant="bodyS" color={colors.error}>
           {errorMessage(stores.error)}
         </Text>
