@@ -24,6 +24,15 @@ export const colors = {
   overlay: 'rgba(0,0,0,0.4)',
 } as const;
 
+/** Payment brand colours (B-27/B-28 badges). */
+export const brand = {
+  momo: '#A50064',
+  zalopay: '#0068FF',
+  visa: '#1A1F71',
+  mastercard: '#EB001B',
+  cardChip: '#F5D76E',
+} as const;
+
 export const fonts = {
   regular: 'BeVietnamPro_400Regular',
   medium: 'BeVietnamPro_500Medium',

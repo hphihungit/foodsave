@@ -64,6 +64,14 @@ export interface Store {
   minPrice?: number;
 }
 
+/** GET /stores/:id */
+export interface StoreDetail extends Store {
+  bags: Omit<Bag, 'store'>[];
+  reviews: Review[];
+  savedBags: number;
+  savedKg: number;
+}
+
 export interface Bag {
   _id: string;
   store: Store;
@@ -76,10 +84,32 @@ export interface Bag {
   quantity: number;
   pickupStart?: string;
   pickupEnd?: string;
+  pickupDay?: string;
   image?: string;
   weightKg?: number;
   status: 'active' | 'soldout' | 'paused';
   distance?: number;
+}
+
+export interface OrderItem {
+  bag: string;
+  title: string;
+  image?: string;
+  price: number;
+  originalPrice?: number;
+  weightKg?: number;
+  qty: number;
+}
+
+/** POST /orders/quote */
+export interface Quote {
+  subtotal: number;
+  serviceFee: number;
+  donation: number;
+  discount: number;
+  total: number;
+  kg: number;
+  bags: number;
 }
 
 export type OrderStatus = 'pending' | 'ready' | 'completed' | 'cancelled';
@@ -90,7 +120,10 @@ export interface Order {
   store: Store;
   bag: Bag;
   qty: number;
+  items?: OrderItem[];
   subtotal: number;
+  serviceFee?: number;
+  donation?: number;
   discount: number;
   total: number;
   pickupSlot?: string;
@@ -99,9 +132,14 @@ export interface Order {
   status: OrderStatus;
   pickupCode: string;
   cancelReason?: string;
+  refund?: number;
   reviewed?: boolean;
+  voucher?: { _id: string; code: string; title?: string } | null;
   createdAt: string;
+  readyAt?: string;
   completedAt?: string;
+  cancelledAt?: string;
+  pointsEarned?: number;
 }
 
 export interface Review {
@@ -110,6 +148,8 @@ export interface Review {
   rating: number;
   tags?: string[];
   comment?: string;
+  images?: string[];
+  anonymous?: boolean;
   reply?: string;
   createdAt: string;
 }
@@ -120,9 +160,18 @@ export interface Voucher {
   title?: string;
   discount?: number;
   percent?: number;
+  maxDiscount?: number;
+  freeFee?: boolean;
+  note?: string;
   minOrder?: number;
+  /** Discounts only bags of this category. */
+  category?: string;
+  firstOrderOnly?: boolean;
+  /** Reason computed by the server when this buyer can't use it. */
+  blocked?: string;
   expiresAt?: string;
   owner?: string | null;
+  used?: boolean;
 }
 
 export interface AppNotification {
@@ -137,7 +186,8 @@ export interface AppNotification {
 export interface Message {
   _id: string;
   sender: 'buyer' | 'store';
-  text: string;
+  text?: string;
+  image?: string;
   createdAt: string;
 }
 

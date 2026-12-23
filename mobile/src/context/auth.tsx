@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { AxiosError } from 'axios';
 import { api, loadToken, setToken } from '@/api/client';
 import type { Role, Store, User } from '@/api/types';
 import { queryClient } from '@/api/queryClient';
@@ -32,8 +33,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         if (await loadToken()) await refresh();
-      } catch {
-        await setToken(null);
+      } catch (e) {
+        // Forget the session only when the server rejects it, not when the server can't be reached.
+        const status = (e as AxiosError)?.response?.status;
+        if (status === 401 || status === 404) await setToken(null);
       } finally {
         setReady(true);
       }

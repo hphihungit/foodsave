@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Image, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import { ChevronRight, Clock, Heart, ImageIcon, Search, SlidersHorizontal, Star } from 'lucide-react-native';
+import { Image, Pressable, StyleProp, StyleSheet, TextInput, View, ViewStyle } from 'react-native';
+import { ChevronRight, Clock, Heart, ImageIcon, Search, SlidersHorizontal, Star, X } from 'lucide-react-native';
 import { imageUrl } from '@/api/client';
 import type { Bag, Store } from '@/api/types';
-import { colors, radius, shadow } from '@/theme';
-import { km, money, num, pickupToday } from '@/utils/format';
+import { colors, fonts, radius, shadow } from '@/theme';
+import { km, money, num, pickupLabel } from '@/utils/format';
 import { Row, Text } from './ui';
+import { useClock } from '@/hooks/useClock';
 
 // ---------------------------------------------------------------- Media/Image Placeholder
 /** Shows the remote image when there is one, otherwise the green Figma placeholder. */
@@ -32,19 +33,70 @@ export function MediaImage({ uri, caption, style, iconOnly }: { uri?: string; ca
 }
 
 // ---------------------------------------------------------------- Search Bar
-/** Search field + green filter button. On home it is a button that opens B-16. */
-export function SearchBar({ placeholder = 'Tìm cửa hàng, món ăn...', onPress, onFilter }: { placeholder?: string; onPress?: () => void; onFilter?: () => void }) {
+/**
+ * Search field + green filter button.
+ * As a button (home, map) it only needs `onPress`; pass `value`/`onChangeText` to make it an input (B-16/B-17).
+ */
+export function SearchBar({
+  placeholder = 'Tìm cửa hàng, món ăn...',
+  onPress,
+  onFilter,
+  filterCount = 0,
+  value,
+  onChangeText,
+  onSubmit,
+  autoFocus,
+  style,
+}: {
+  placeholder?: string;
+  onPress?: () => void;
+  onFilter?: () => void;
+  filterCount?: number;
+  value?: string;
+  onChangeText?: (v: string) => void;
+  onSubmit?: () => void;
+  autoFocus?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const editable = !!onChangeText;
   return (
-    <Row gap={10}>
-      <Pressable onPress={onPress} style={s.searchField}>
+    <Row gap={10} style={style}>
+      <Pressable onPress={onPress} disabled={editable} style={s.searchField}>
         <Search size={20} color={colors.textTertiary} />
-        <Text variant="bodyS" color={colors.textTertiary} numberOfLines={1} style={{ flex: 1 }}>
-          {placeholder}
-        </Text>
+        {editable ? (
+          <TextInput
+            value={value}
+            onChangeText={onChangeText}
+            onSubmitEditing={onSubmit}
+            autoFocus={autoFocus}
+            placeholder={placeholder}
+            placeholderTextColor={colors.textTertiary}
+            returnKeyType="search"
+            style={s.searchInput}
+          />
+        ) : (
+          <Text variant="bodyS" color={colors.textTertiary} numberOfLines={1} style={{ flex: 1 }}>
+            {placeholder}
+          </Text>
+        )}
+        {editable && !!value && (
+          <Pressable onPress={() => onChangeText?.('')} hitSlop={8}>
+            <X size={18} color={colors.textTertiary} />
+          </Pressable>
+        )}
       </Pressable>
-      <Pressable onPress={onFilter ?? onPress} style={({ pressed }) => [s.filterBtn, pressed && { opacity: 0.85 }]}>
-        <SlidersHorizontal size={22} color={colors.onPrimary} />
-      </Pressable>
+      {(onFilter || !editable) && (
+        <Pressable onPress={onFilter ?? onPress} style={({ pressed }) => [s.filterBtn, pressed && { opacity: 0.85 }]}>
+          <SlidersHorizontal size={22} color={colors.onPrimary} />
+          {filterCount > 0 && (
+            <View style={s.filterBadge}>
+              <Text variant="captionMedium" color={colors.onPrimary}>
+                {filterCount}
+              </Text>
+            </View>
+          )}
+        </Pressable>
+      )}
     </Row>
   );
 }
@@ -63,6 +115,7 @@ export function BagCard({
   onToggleFavorite?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  useClock();
   const store = bag.store;
   const distance = km(bag.distance);
   return (
@@ -106,11 +159,63 @@ export function BagCard({
         <Row gap={4}>
           <Clock size={16} color={colors.textSecondary} />
           <Text variant="caption" color={colors.textSecondary}>
-            {pickupToday(bag.pickupStart, bag.pickupEnd)}
+            {pickupLabel(bag.pickupStart, bag.pickupEnd, bag.pickupDay)}
           </Text>
         </Row>
         <Row gap={6}>
           <Text variant="h3" color={colors.primary500}>
+            {money(bag.price)}
+          </Text>
+          {!!bag.originalPrice && (
+            <Text variant="caption" color={colors.textTertiary} style={{ textDecorationLine: 'line-through' }}>
+              {money(bag.originalPrice)}
+            </Text>
+          )}
+        </Row>
+      </View>
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------- Card/Surprise Bag horizontal (list rows, map card)
+export function BagRow({ bag, store: storeProp, onPress, style }: { bag: Bag | Omit<Bag, 'store'>; store?: Store; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
+  useClock();
+  const store = storeProp ?? ('store' in bag ? bag.store : undefined);
+  const distance = km('distance' in bag ? bag.distance : store?.distance);
+  const soldOut = bag.status !== 'active' || bag.quantity <= 0;
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.92 }, style]}>
+      <View style={s.rowMedia}>
+        <MediaImage uri={bag.image} caption={`Ảnh: ${(bag.category ?? 'túi bất ngờ').toLowerCase()}`} style={StyleSheet.absoluteFill} />
+        <View style={[s.rowBadge, soldOut && { backgroundColor: colors.textTertiary }]}>
+          <Text variant="captionMedium" color={colors.onPrimary}>
+            {soldOut ? 'Hết túi' : `Còn ${bag.quantity} túi`}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Row gap={4}>
+          {store?.logo ? <Image source={{ uri: imageUrl(store.logo) }} style={s.avatar} /> : <View style={s.avatar} />}
+          <Text variant="caption" color={colors.textSecondary} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {store?.name}
+          </Text>
+          <View style={{ flex: 1 }} />
+          {!!store?.rating && <Star size={12} color={colors.accent500} fill={colors.accent500} />}
+          <Text variant="caption" color={colors.textSecondary}>
+            {[store?.rating ? num(store.rating) : '', distance].filter(Boolean).join(' · ')}
+          </Text>
+        </Row>
+        <Text variant="bodyMedium" numberOfLines={1}>
+          {bag.title}
+        </Text>
+        <Row gap={4}>
+          <Clock size={14} color={colors.textSecondary} />
+          <Text variant="caption" color={colors.textSecondary} numberOfLines={1}>
+            {pickupLabel(bag.pickupStart, bag.pickupEnd, bag.pickupDay)}
+          </Text>
+        </Row>
+        <Row gap={6}>
+          <Text variant="h3" color={soldOut ? colors.textTertiary : colors.primary500}>
             {money(bag.price)}
           </Text>
           {!!bag.originalPrice && (
@@ -150,9 +255,9 @@ export function StoreCard({ store, onPress, style }: { store: Store; onPress?: (
               Mới
             </Text>
           )}
-          {!!store.bagsLeft && (
+          {store.bagsLeft !== undefined && (
             <Text variant="captionMedium" color={colors.accent500}>
-              · Còn {store.bagsLeft} túi
+              {store.bagsLeft > 0 ? `· Còn ${store.bagsLeft} túi` : '· Hết túi hôm nay'}
             </Text>
           )}
         </Row>
@@ -185,4 +290,22 @@ const s = StyleSheet.create({
   avatar: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary50 },
   storeCard: { height: 80, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lg, backgroundColor: colors.surface, ...shadow.card },
   logo: { width: 56, height: 56 },
+  searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.text, paddingVertical: 0 },
+  filterBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    backgroundColor: colors.accent500,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.bg,
+  },
+  row: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: radius.lg, backgroundColor: colors.surface, ...shadow.card },
+  rowMedia: { width: 96, height: 104, borderRadius: radius.md, overflow: 'hidden', justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 8 },
+  rowBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.accent500 },
 });

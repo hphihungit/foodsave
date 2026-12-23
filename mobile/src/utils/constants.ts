@@ -3,5 +3,9 @@ export const DIETS = ['Ăn chay', 'Không cay', 'Ít đường', 'Không hải s
 
 /** B-13 category chips (first = no filter). Values match `Bag.category` in the seed. */
 export const HOME_CATEGORIES = ['Tất cả', 'Bánh mì', 'Cơm', 'Bánh ngọt', 'Siêu thị', 'Trái cây'];
+/** B-18 "Loại đồ ăn" (values match `Bag.category`). */
+export const FILTER_CATEGORIES = ['Bánh mì', 'Bánh ngọt', 'Cơm', 'Siêu thị', 'Trái cây', 'Đồ uống', 'Đồ ăn nhanh'];
+/** B-16 "Tìm kiếm phổ biến". */
+export const POPULAR_SEARCHES = ['Bánh croissant', 'Bánh mì', 'Cơm', 'Pizza', 'Trái cây', 'Cà phê', 'Bánh kem'];
 /** Same factor the server uses when an order completes (server/src/utils.ts). */
 export const CO2_PER_KG = 2.5;

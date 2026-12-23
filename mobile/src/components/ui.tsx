@@ -1,6 +1,7 @@
 import React, { forwardRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleProp,
@@ -102,10 +103,13 @@ export function IconButton({
   bg,
   style,
   badge,
+  fill,
 }: {
   icon: LucideIcon;
   onPress?: () => void;
   color?: string;
+  /** Fill colour for solid icons (e.g. a favourited heart). */
+  fill?: string;
   size?: number;
   bg?: string;
   style?: StyleProp<ViewStyle>;
@@ -113,14 +117,14 @@ export function IconButton({
 }) {
   return (
     <Pressable onPress={onPress} hitSlop={8} style={({ pressed }) => [styles.iconBtn, bg && { backgroundColor: bg }, pressed && { opacity: 0.6 }, style]}>
-      <Icon size={size} color={color} strokeWidth={2} />
+      <Icon size={size} color={color} strokeWidth={2} fill={fill ?? 'transparent'} />
       {badge && <View style={styles.badgeDot} />}
     </Pressable>
   );
 }
 
 // ---------------------------------------------------------------- Button (Primary/Secondary/Ghost/Disabled × L/S)
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'destructive' | 'accent';
 export function Button({
   label,
   onPress,
@@ -176,6 +180,7 @@ const btn: Record<ButtonVariant | 'disabled', { backgroundColor: string; borderC
   secondary: { backgroundColor: colors.surface, borderColor: colors.primary500, color: colors.primary500 },
   ghost: { backgroundColor: 'transparent', color: colors.primary500 },
   danger: { backgroundColor: colors.surface, borderColor: colors.error, color: colors.error },
+  destructive: { backgroundColor: colors.error },
   disabled: { backgroundColor: colors.border, color: colors.textTertiary },
 };
 
@@ -369,7 +374,109 @@ export function SectionHeader({ title, action = 'Xem tất cả', onAction, styl
   );
 }
 
+// ---------------------------------------------------------------- Tabs (underline, e.g. "Túi bất ngờ (12) | Cửa hàng (5)")
+export function SegmentTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  style,
+}: {
+  tabs: { key: T; label: string }[];
+  value: T;
+  onChange: (key: T) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.tabs, style]}>
+      {tabs.map((t) => {
+        const on = t.key === value;
+        return (
+          <Pressable key={t.key} onPress={() => onChange(t.key)} style={[styles.tab, on && styles.tabOn]}>
+            <Text variant={on ? 'bodySMedium' : 'bodyS'} color={on ? colors.primary500 : colors.textSecondary} numberOfLines={1}>
+              {t.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- Empty state (B-24 and friends)
+export function EmptyState({
+  icon,
+  title,
+  message,
+  children,
+  style,
+}: {
+  icon: LucideIcon;
+  title: string;
+  message?: string;
+  children?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[{ alignItems: 'center', gap: 12, paddingVertical: 24 }, style]}>
+      <Illustration icon={icon} size={200} />
+      <Text variant="h3" center style={{ marginTop: 12 }}>
+        {title}
+      </Text>
+      {!!message && (
+        <Text variant="bodyS" color={colors.textSecondary} center>
+          {message}
+        </Text>
+      )}
+      {children}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- Bottom sheet (B-18, B-26, B-31)
+export function BottomSheet({
+  visible,
+  onClose,
+  title,
+  right,
+  children,
+  footer,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.sheetWrap}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <SafeAreaView edges={['bottom']} style={styles.sheet}>
+          <View style={styles.grabber} />
+          {(title || right) && (
+            <Row between style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+              <Text variant="h2">{title}</Text>
+              {right}
+            </Row>
+          )}
+          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12, gap: 16 }} showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
+          {footer && <Footer>{footer}</Footer>}
+        </SafeAreaView>
+      </View>
+    </Modal>
+  );
+}
+
 export const styles = StyleSheet.create({
+  tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+  tabOn: { borderBottomColor: colors.primary500 },
+  sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
+  sheet: { maxHeight: '90%', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8 },
+  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 12 },
   padded: { paddingHorizontal: 20 },
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 12, backgroundColor: 'transparent' },
   appBar: { height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 },

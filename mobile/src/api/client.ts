@@ -48,6 +48,20 @@ export function errorMessage(e: unknown): string {
   return (e as Error)?.message ?? 'Đã có lỗi xảy ra';
 }
 
+/** Machine-readable error code from the API, e.g. 'VOUCHER' when the chosen voucher can't be used. */
+export const errorCode = (e: unknown) => (e as AxiosError<{ code?: string }>)?.response?.data?.code;
+
+/** Uploads a local image (from expo-image-picker) and returns its server path ("/uploads/x.jpg"). */
+export async function uploadImage(uri: string) {
+  const name = uri.split('/').pop() || 'photo.jpg';
+  const ext = name.split('.').pop()?.toLowerCase();
+  const form = new FormData();
+  // React Native's FormData accepts { uri, name, type } file parts.
+  form.append('file', { uri, name, type: ext === 'png' ? 'image/png' : 'image/jpeg' } as unknown as Blob);
+  const { data } = await api.post<{ url: string }>('/upload', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 });
+  return data.url;
+}
+
 /** Absolute URL for images uploaded to the server ("/uploads/x.jpg"). */
 export function imageUrl(path?: string | null) {
   if (!path) return undefined;
