@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { User, Store, Notification, PointTx, Types } from '../models';
+import { User, Store, Bag, Notification, PointTx, Types } from '../models';
 import { ah, requireAuth, HttpError } from '../middleware/auth';
-import { publicUser } from '../utils';
+import { distanceKm, PUBLIC_STORE, publicUser } from '../utils';
 
 const r = Router();
 r.use(requireAuth);
@@ -54,18 +54,21 @@ r.delete(
   }),
 );
 
-// ---- Saved cards (B-29, B-59). Only brand + last 4 digits are stored. ----
+const CARD_BRANDS = ['Visa', 'Mastercard', 'Thẻ'];
+
+// ---- Saved cards (B-29, B-59). Only brand + last 4 digits are sent and stored. ----
 r.post(
   '/me/cards',
   ah(async (req, res) => {
-    const { number = '', holder, brand } = req.body ?? {};
-    const digits = String(number).replace(/\D/g, '');
-    if (digits.length < 12) throw new HttpError(400, 'Số thẻ không hợp lệ');
+    const last4 = String(req.body?.last4 ?? '');
+    const holder = String(req.body?.holder ?? '').trim().slice(0, 60);
+    if (!/^\d{4}$/.test(last4)) throw new HttpError(400, 'Số thẻ không hợp lệ');
+    if (!holder) throw new HttpError(400, 'Vui lòng nhập tên chủ thẻ');
     const user = await User.findById(req.userId);
     if (!user) throw new HttpError(404, 'Không tìm thấy tài khoản');
     user.cards.push({
-      brand: brand || (digits.startsWith('4') ? 'Visa' : digits.startsWith('5') ? 'Mastercard' : 'Thẻ'),
-      last4: digits.slice(-4),
+      brand: CARD_BRANDS.includes(req.body?.brand) ? req.body.brand : 'Thẻ',
+      last4,
       holder,
       isDefault: user.cards.length === 0,
     });
@@ -89,8 +92,14 @@ r.get(
   '/me/favorites',
   ah(async (req, res) => {
     const user = await User.findById(req.userId);
-    const stores = await Store.find({ _id: { $in: user?.favorites ?? [] } });
-    res.json(stores);
+    const stores = await Store.find({ _id: { $in: user?.favorites ?? [] } }).select(PUBLIC_STORE).lean();
+    const counts = await Bag.aggregate([
+      { $match: { store: { $in: stores.map((s) => s._id) }, status: 'active', quantity: { $gt: 0 } } },
+      { $group: { _id: '$store', bags: { $sum: '$quantity' } } },
+    ]);
+    const left = new Map(counts.map((c) => [String(c._id), c.bags as number]));
+    const p = req.query.lat ? { lat: Number(req.query.lat), lng: Number(req.query.lng) } : undefined;
+    res.json(stores.map((s) => ({ ...s, distance: distanceKm(p, s.location as any), bagsLeft: left.get(String(s._id)) ?? 0 })));
   }),
 );
 /**

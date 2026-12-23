@@ -1,17 +1,21 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
+import { randomCode } from '../utils';
 import { requireAuth } from '../middleware/auth';
 
 export const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads');
 
+/** Accepted types → file extension. The client's own file name and extension are never trusted. */
+const EXTENSIONS: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic' };
+
 const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
-    filename: (_req, file, cb) => cb(null, `${Date.now()}-${Math.round(Math.random() * 1e6)}${path.extname(file.originalname) || '.jpg'}`),
+    filename: (_req, file, cb) => cb(null, `${Date.now()}-${randomCode(8)}${EXTENSIONS[file.mimetype]}`),
   }),
   limits: { fileSize: 8 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => cb(null, /^image\//.test(file.mimetype)),
+  fileFilter: (_req, file, cb) => cb(null, Object.hasOwn(EXTENSIONS, file.mimetype)),
 });
 
 const r = Router();

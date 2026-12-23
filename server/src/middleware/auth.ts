@@ -41,7 +41,8 @@ export const ah =
   };
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  /** `code` lets the app react to a specific error (e.g. 'VOUCHER') without parsing the message. */
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }

@@ -6,19 +6,19 @@ import {
 } from './models';
 import { defaultHours } from './routes/stores';
 import { connectDb, disconnectDb } from './db';
-import { CO2_PER_KG } from './utils';
+import { CO2_PER_KG, refreshRating } from './utils';
 
 export const DEMO_PASSWORD = '123456';
 
-const STORES = [
-  { name: 'Tiệm Bánh Sông Hàn', category: 'Bánh ngọt', address: '45 Bạch Đằng, Hải Châu', lat: 16.0718, lng: 108.2245, rating: 4.8 },
+const STORES: { name: string; category: string; address: string; lat: number; lng: number; rating: number; close?: string }[] = [
+  { name: 'Tiệm Bánh Sông Hàn', category: 'Bánh ngọt', address: '45 Bạch Đằng, Hải Châu', lat: 16.0718, lng: 108.2245, rating: 4.8, close: '22:00' },
   { name: 'Bánh Mì Cô Lan', category: 'Bánh mì', address: '12 Lê Lợi, Hải Châu', lat: 16.0689, lng: 108.2192, rating: 4.6 },
   { name: 'Cơm Nhà Mẹ Nấu', category: 'Cơm', address: '88 Nguyễn Văn Linh, Thanh Khê', lat: 16.0601, lng: 108.2107, rating: 4.5 },
-  { name: 'GreenMart Hải Châu', category: 'Siêu thị', address: '210 Hùng Vương, Hải Châu', lat: 16.0667, lng: 108.2149, rating: 4.4 },
+  { name: 'GreenMart Hải Châu', category: 'Siêu thị', address: '210 Hùng Vương, Hải Châu', lat: 16.0667, lng: 108.2149, rating: 4.4, close: '22:00' },
   { name: 'Trái Cây Tươi 24h', category: 'Trái cây', address: '5 Ông Ích Khiêm, Thanh Khê', lat: 16.0712, lng: 108.2063, rating: 4.7 },
-  { name: 'The Coffee Corner', category: 'Đồ uống', address: '30 Trần Phú, Hải Châu', lat: 16.0736, lng: 108.2231, rating: 4.3 },
+  { name: 'The Coffee Corner', category: 'Đồ uống', address: '30 Trần Phú, Hải Châu', lat: 16.0736, lng: 108.2231, rating: 4.3, close: '22:30' },
   { name: 'Bếp Chay An Lạc', category: 'Cơm', address: '102 Phan Châu Trinh, Hải Châu', lat: 16.0632, lng: 108.2203, rating: 4.9 },
-  { name: 'Pizza Mỹ Khê', category: 'Đồ ăn nhanh', address: '15 Võ Nguyên Giáp, Sơn Trà', lat: 16.0661, lng: 108.2457, rating: 4.2 },
+  { name: 'Pizza Mỹ Khê', category: 'Đồ ăn nhanh', address: '15 Võ Nguyên Giáp, Sơn Trà', lat: 16.0661, lng: 108.2457, rating: 4.2, close: '23:00' },
 ];
 
 const BAGS: Record<string, { title: string; price: number; originalPrice: number; qty: number; from: string; to: string; contents: string[] }[]> = {
@@ -69,8 +69,8 @@ export async function seed() {
       owner: i === 0 ? owner._id : undefined,
       name: s.name, category: s.category, address: `${s.address}, Đà Nẵng`, phone: '0236 3' + String(100000 + i * 7919).slice(0, 6),
       description: `${s.name} tham gia FoodSave để giảm lãng phí thực phẩm. Mỗi cuối ngày, chúng tôi đóng túi bất ngờ với đồ ăn còn ngon với giá chỉ từ 30%.`,
-      location: { lat: s.lat, lng: s.lng }, rating: s.rating, reviewCount: 20 + i * 7, verified: true, status: 'approved',
-      openingHours: defaultHours(), balance: i === 0 ? 1_250_000 : 0,
+      location: { lat: s.lat, lng: s.lng }, rating: s.rating, verified: true, status: 'approved',
+      openingHours: defaultHours(s.close), balance: i === 0 ? 1_250_000 : 0,
     })),
   );
 
@@ -139,19 +139,39 @@ export async function seed() {
     { rating: 4, comment: 'Đồ ăn ổn, nhưng phải đợi hơi lâu lúc nhận.', tags: ['Đáng tiền'] },
     { rating: 5, comment: 'Lần thứ 3 mua rồi, lần nào cũng hài lòng.', tags: ['Đồ ăn ngon', 'Nhân viên thân thiện'] },
   ];
-  for (const store of stores) {
-    for (const [i, t] of reviewTexts.entries()) {
-      await Review.create({ store: store._id, buyer: others[i]._id, ...t });
+  const shortTexts = { 5: ['Sẽ ủng hộ tiếp!', 'Đóng gói sạch sẽ, đồ còn tươi.', 'Giá quá hời cho chừng này đồ.', undefined], 4: ['Ổn trong tầm giá.', undefined] };
+  // The two reviewed orders of the demo buyer (both at the first store).
+  const ownReviews = [
+    { order: orders[0]._id, comment: 'Túi đầy ắp, rất đáng tiền!', tags: ['Đáng tiền'] },
+    { order: orders[1]._id, comment: 'Bánh mì hoa cúc thơm và mềm.', tags: ['Đồ ăn ngon'] },
+  ].map((x) => ({ ...x, store: stores[0]._id, buyer: buyer._id, rating: 5 }));
+  const reviews: any[] = [];
+  for (const [i, store] of stores.entries()) {
+    // 10 or 20 reviews of 4–5 stars whose average is exactly the store's rating.
+    const total = i % 2 ? 10 : 20;
+    const fives = Math.round((STORES[i].rating - 4) * total);
+    const list: any[] = i === 0 ? [...ownReviews] : [];
+    list.push(...reviewTexts.map((t, k) => ({ ...t, store: store._id, buyer: others[k]._id })));
+    for (let k = list.length; k < total; k++) {
+      const rating = list.filter((x) => x.rating === 5).length < fives ? 5 : 4;
+      const texts = shortTexts[rating];
+      list.push({ store: store._id, buyer: others[k % others.length]._id, rating, comment: texts[k % texts.length], tags: rating === 5 ? ['Đồ ăn ngon'] : ['Đáng tiền'] });
     }
+    reviews.push(...list.map((x, k) => ({ ...x, createdAt: new Date(Date.now() - (k * 2 + 1) * 864e5) })));
   }
-  await Review.create({ store: orders[0].store, buyer: buyer._id, order: orders[0]._id, rating: 5, comment: 'Túi đầy ắp, rất đáng tiền!', tags: ['Đáng tiền'] });
+  await Review.insertMany(reviews, { timestamps: false } as any);
+  for (const store of stores) await refreshRating(store._id);
 
   const in30 = new Date(Date.now() + 30 * 864e5);
   await Voucher.insertMany([
-    { code: 'GIAICUU20', title: 'Giảm 20.000đ', discount: 20000, minOrder: 40000, expiresAt: in30, owner: buyer._id },
-    { code: 'XANH10', title: 'Giảm 10%', percent: 10, minOrder: 0, expiresAt: in30, owner: buyer._id },
-    { code: 'BANHNGOT15', title: 'Giảm 15.000đ cho bánh ngọt', discount: 15000, minOrder: 50000, expiresAt: new Date(Date.now() + 5 * 864e5), owner: buyer._id },
+    { code: 'FOODSAVE10', title: 'Giảm 10.000đ cho đơn đầu tiên', discount: 10000, minOrder: 40000, firstOrderOnly: true, expiresAt: in30, owner: buyer._id },
+    { code: 'BANHNGOT15', title: 'Giảm 15% túi bánh ngọt', percent: 15, category: 'Bánh ngọt', maxDiscount: 20000, note: 'Tối đa 20.000đ', expiresAt: new Date(Date.now() + 5 * 864e5), owner: buyer._id },
+    { code: 'XANHFREE', title: 'Miễn phí dịch vụ cho thành viên Xanh', freeFee: true, note: 'Áp dụng mọi đơn hàng', expiresAt: in30, owner: buyer._id },
+    { code: 'GIAM30K', title: 'Giảm 30.000đ đơn từ 150.000đ', discount: 30000, minOrder: 150000, expiresAt: in30, owner: buyer._id },
+    { code: 'GIAICUU20', title: 'Giảm 20.000đ', discount: 20000, minOrder: 40000, expiresAt: in30, owner: buyer._id, used: true },
+    // Public codes: the buyer types them in B-30 to save a copy.
     { code: 'FOODSAVE', title: 'Giảm 5.000đ', discount: 5000, minOrder: 0, expiresAt: in30 },
+    { code: 'XANH10', title: 'Giảm 10%', percent: 10, maxDiscount: 15000, note: 'Tối đa 15.000đ', expiresAt: in30 },
   ]);
 
   const campaigns = await Campaign.insertMany([

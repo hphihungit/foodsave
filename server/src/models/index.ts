@@ -96,6 +96,11 @@ export const Bag = model(
   ),
 );
 
+const OrderItemSchema = new Schema(
+  { bag: { type: ObjectId, ref: 'Bag' }, title: String, image: String, price: Number, originalPrice: Number, weightKg: Number, qty: Number },
+  { _id: false },
+);
+
 export const Order = model(
   'Order',
   new Schema(
@@ -103,9 +108,15 @@ export const Order = model(
       code: String,
       buyer: { type: ObjectId, ref: 'User', required: true },
       store: { type: ObjectId, ref: 'Store', required: true },
+      /** First item's bag (kept for store screens/legacy); see `items` for every bag in the order. */
       bag: { type: ObjectId, ref: 'Bag', required: true },
+      /** Total number of bags. */
       qty: { type: Number, default: 1 },
+      /** Snapshot of each bag at order time (price/weight can change later). */
+      items: [OrderItemSchema],
       subtotal: Number,
+      serviceFee: { type: Number, default: 0 },
+      donation: { type: Number, default: 0 },
       discount: { type: Number, default: 0 },
       total: Number,
       pickupSlot: String,
@@ -119,8 +130,14 @@ export const Order = model(
       },
       pickupCode: String,
       cancelReason: String,
+      /** Amount returned to the buyer on cancel (B-39). */
+      refund: Number,
       reviewed: { type: Boolean, default: false },
+      /** Timeline for B-36. */
+      readyAt: Date,
       completedAt: Date,
+      cancelledAt: Date,
+      pointsEarned: Number,
     },
     opts,
   ),
@@ -136,28 +153,35 @@ export const Review = model(
       rating: Number,
       tags: [String],
       comment: String,
+      images: [String],
+      anonymous: { type: Boolean, default: false },
       reply: String,
     },
     opts,
   ),
 );
 
-export const Voucher = model(
-  'Voucher',
-  new Schema(
-    {
-      code: { type: String, required: true },
-      title: String,
-      discount: Number, // VND
-      percent: Number,
-      minOrder: { type: Number, default: 0 },
-      expiresAt: Date,
-      owner: { type: ObjectId, ref: 'User' }, // null = public
-      used: { type: Boolean, default: false },
-    },
-    opts,
-  ),
+const VoucherSchema = new Schema(
+  {
+    code: { type: String, required: true },
+    title: String,
+    discount: Number, // VND
+    percent: Number,
+    maxDiscount: Number, // cap for percent vouchers
+    freeFee: { type: Boolean, default: false }, // waives the service fee
+    note: String, // extra condition line shown on the ticket
+    minOrder: { type: Number, default: 0 },
+    category: String, // discounts only bags of this category
+    firstOrderOnly: { type: Boolean, default: false },
+    expiresAt: Date,
+    owner: { type: ObjectId, ref: 'User' }, // null = public
+    used: { type: Boolean, default: false },
+  },
+  opts,
 );
+// A buyer can save each code once, even with parallel requests.
+VoucherSchema.index({ code: 1, owner: 1 }, { unique: true, partialFilterExpression: { owner: { $type: 'objectId' } } });
+export const Voucher = model('Voucher', VoucherSchema);
 
 export const Notification = model(
   'Notification',
@@ -182,6 +206,7 @@ export const Message = model(
       order: { type: ObjectId, ref: 'Order' },
       sender: { type: String, enum: ['buyer', 'store'] },
       text: String,
+      image: String,
     },
     opts,
   ),
@@ -267,6 +292,7 @@ export const Report = model(
       order: { type: ObjectId, ref: 'Order' },
       reason: String,
       detail: String,
+      images: [String],
       status: { type: String, default: 'open' },
     },
     opts,

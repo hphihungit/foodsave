@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { User, Order, Reward, Donation, PointTx } from '../models';
 import { ah, requireAuth, HttpError } from '../middleware/auth';
-import { addPoints, notify, randomCode } from '../utils';
+import { addPoints, notify, orderKg, randomCode, vnDate, vnDay, vnMidnight } from '../utils';
 
 const r = Router();
 r.use(requireAuth);
@@ -26,9 +26,9 @@ async function stats(userId: string) {
     Order.countDocuments({ buyer: userId, reviewed: true }),
     Order.find({ buyer: userId, status: 'completed' }).select('completedAt'),
   ]);
-  const days = new Set(completed.map((o) => o.completedAt?.toISOString().slice(0, 10)));
+  const days = new Set(completed.map((o) => o.completedAt && vnDay(o.completedAt)));
   let streak = 0;
-  for (let i = 0; days.has(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10)); i++) streak++;
+  for (let i = 0; days.has(vnDay(new Date(Date.now() - i * 864e5))); i++) streak++;
   return {
     user,
     values: {
@@ -48,17 +48,16 @@ r.get(
   '/',
   ah(async (req, res) => {
     const { user, values } = await stats(req.userId!);
-    const since = new Date(Date.now() - 180 * 864e5);
+    // First day of each of the last six months, as Vietnam dates.
+    const today = vnDate();
+    const starts = [5, 4, 3, 2, 1, 0].map((i) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - i, 1)));
+    const since = new Date(starts[0].getTime() - 7 * 3600e3);
     const orders = await Order.find({ buyer: req.userId, status: 'completed', completedAt: { $gte: since } }).populate('bag', 'weightKg');
-    const months: Record<string, number> = {};
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date();
-      d.setMonth(d.getMonth() - i);
-      months[`T${d.getMonth() + 1}`] = 0;
-    }
+    const months: Record<string, number> = Object.fromEntries(starts.map((d) => [`T${d.getUTCMonth() + 1}`, 0]));
     for (const o of orders) {
-      const key = `T${o.completedAt!.getMonth() + 1}`;
-      if (key in months) months[key] += ((o.bag as any)?.weightKg ?? 1) * (o.qty ?? 1);
+      const key = `T${vnDate(o.completedAt!).getUTCMonth() + 1}`;
+      if (!(key in months)) continue;
+      months[key] += orderKg(o);
     }
     res.json({
       impact: user.impact,
@@ -83,9 +82,7 @@ r.get(
 r.get(
   '/challenges',
   ah(async (req, res) => {
-    const monday = new Date();
-    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-    monday.setHours(0, 0, 0, 0);
+    const monday = vnMidnight((vnDate().getUTCDay() + 6) % 7);
     const week = await Order.find({ buyer: req.userId, status: 'completed', completedAt: { $gte: monday } }).populate('store', 'category');
     const cats = new Set(week.map((o: any) => o.store?.category));
     const donations = await Donation.countDocuments({ user: req.userId, createdAt: { $gte: monday } });
